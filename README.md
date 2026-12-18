@@ -17,13 +17,4 @@ bash rebuild.sh
 
 The first run downloads the NOAA files and can take a while. Later runs use the files already in `data/raw/`. The figures, tables, and query output are written to `figures/`, `tables/`, and `output/`.
 
-## Rebuild the report
-
-The report needs pandoc and xelatex. From the project folder, run:
-
-```bash
-pandoc report.md -o report.pdf --pdf-engine=xelatex \
-  -V geometry:margin=0.85in -V fontsize=11pt -V colorlinks=true
-```
-
 The cleaning and data decisions are described in `report.pdf`.
