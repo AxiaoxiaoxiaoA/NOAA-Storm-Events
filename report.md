@@ -13,13 +13,11 @@ Xiaochu Zhang, December 17, 2026
 
 # Executive Summary
 
-I used NOAA's Storm Events Database to look at weather injuries, reported property damage, and deaths. I downloaded the bulk files for 2004 through 2023 and loaded the details and fatalities records into a SQLite database with four tables. NOAA's event type list is not consistent across the whole period, so I restrict the study to 2006–2023. There are 1,139,551 events and 15,433 fatality records in this part. I will ask two questions: which event types have the most injuries and reported property damage, and where people were when they died. For the second question, I also check whether the answer will change with event type.
+The data are NOAA's Storm Events records for 2004–2023. The event type list is not stable at the beginning, so the analysis starts in 2006 and covers 1,139,551 events and 15,433 fatality records. I look at two things: which event types have the most injuries and reported property damage, and where people were when they died. For the second question I also compare event types.
 
-Tornadoes have the most injuries: 17,739, which is about 29 percent of the total of 60,808. Excessive heat (7,691) and heat (6,266) come next. Reported property damage follows a different pattern. Flash floods top the list with USD 87.5 billion, with hurricanes at USD 71.1 billion and wildfires at USD 33.3 billion. Heat events produce many injuries but report very little damage, while floods and hurricanes have the opposite situation.
+Of the 60,808 injuries in the sample, 17,739 come from tornadoes. Excessive heat and heat add 7,691 and 6,266, with winter weather, thunderstorm wind, and hurricanes behind them. Reported property damage gives a different ranking: flash floods and hurricanes have the largest totals. Heat events cause many injuries but report very little damage.
 
-Deaths are more concentrated. Excessive heat and heat account for 2,357 and 2,129 deaths. Next are tornadoes (1,544), flash floods (1,259), rip currents (989), and winter weather (953). Where those people died also varies by type. Tornado deaths are common in mobile/trailer homes (547) and permanent homes (536). Flash flood deaths are often in vehicles (574) or water (284). Almost all rip current deaths are in water (970 out of 989), while 814 of the 953 winter weather deaths are in vehicles. Excessive heat is less clear because 1,417 of 2,357 deaths have an unknown location.
-
-These are reported events and not a full account of risk. About 20 percent of events in this period have no property damage value, and the damage numbers are not inflation adjusted. Reporting also depends on population, wealth, and local practices. I treat the results as a description of the NOAA records, not as an estimate of cause and effect.
+Two types, excessive heat and heat, account for the largest part of the fatality records; tornadoes, flash floods, rip currents, and winter weather follow. Location also changes by type. Tornado deaths are common in mobile/trailer and permanent homes, flash flood deaths in vehicles or water, and nearly all rip current deaths in water. Excessive heat has many unknown locations. These are reported events, so the totals describe the records rather than all risk.
 
 \newpage
 
@@ -27,25 +25,25 @@ These are reported events and not a full account of risk. About 20 percent of ev
 
 ## 1. Data and study period
 
-The Storm Events Database is NOAA's record of severe weather that caused injuries, deaths, or notable damage. For each year, the bulk download has three gzipped CSV files. Details holds one row per event, fatalities holds one row per person killed, and locations holds points for some events (NOAA NCEI, 2026a). The column definitions are in the bulk format document (NOAA NCEI, 2026b). I downloaded the data of 2004–2023 from the NCEI directory. The script reads the directory listing each time, picks the newest revision for each year and file kind, and records the filenames plus creation dates in `data/record.csv`. No full revision filename is hard-coded. The download has 60 files.
+The Storm Events Database is NOAA's record of severe weather that caused injuries, deaths, or notable damage. For each year, the bulk download has three gzipped CSV files. Details holds one row per event, fatalities holds one row per person killed, and locations holds points for some events (NOAA NCEI, 2026a). The column definitions are in the bulk format document (NOAA NCEI, 2026b). I downloaded the data of 2004–2023 from the NCEI directory; the selected files are recorded in `data/record.csv`. The download script picks the newest revision each time.
 
-After the loading, the details files contain 1,245,936 events and the fatalities files contain 17,253 rows. There are also 229,212 episodes and 55 event types. The number of event types changes early in the period: 36 in 2004, 40 in 2005, and 44 in 2006. Because I don't want this change to affect the comparison of event types, so I use 2006–2023. This subset has 1,139,551 events and 15,433 fatality records. I still keep the years 2004 and 2005 in the database, because the loading checks use all 20 years.
+The loaded database have 1,245,936 events, 17,253 fatality rows, 229,212 episodes, and 55 event types. The event type list changes early in the period, so the analysis starts in 2006. This subset has 1,139,551 events and 15,433 fatality records. The database keeps all 20 years for the loading checks.
 
-I didn't load the locations files. They have 1,359,106 rows, and 102,709 of them use an event ID that does not appear in the details files. Most of those are in 2006 and 2022. None of my questions use coordinates, so a locations table would not add anything to my questions; I report the orphan count here instead.
+I didn't loaded the locations files: 102,709 of their 1,359,106 rows use event IDs that are not in the details files, and none of my questions use coordinates. Most of these orphan rows are in 2006 and 2022.
 
 ## 2. Database design and normalization
 
-There are four tables. `events` is the main table. It has one row per event, `event_id` as primary key, and foreign keys to `episodes` and `event_types`. Its other columns cover time, location, injuries, deaths, damage, and text. `episodes` holds one narrative per episode. `event_types` is a lookup table with the 55 type names. `fatalities` is a child of `events`, so an event can have zero, one, or many fatalities. The key-column ERD is Figure 4 in the appendix; the full ERD and `schema.sql` are in the repository.
+There are four tables. `events` is the main table. It has one row per event, `event_id` as primary key, and foreign keys to `episodes` and `event_types`. `episodes` holds one narrative per episode. `event_types` is a lookup table with the 55 type names. `fatalities` is a child of `events`, so an event can have zero, one, or many fatalities.
 
-The raw details file repeats `EPISODE_NARRATIVE` for every event in an episode. I moved the narrative into `episodes` so it only has to be edited in one place. The event type name also repeats, so it becomes the `event_types` lookup. Fatalities are a separate table because one event can have many of them; keeping them in `events` would repeat the event columns. This avoids to repeat the episode and type details on every row. In the normalization terms, the narrative depends on `episode_id` rather than on the event, and the type name depends on `event_type_id`; moving them out addresses the main 2NF/3NF issues.
+The raw details file repeats `EPISODE_NARRATIVE` for every event in an episode. I moved the narrative into `episodes` so it only has to be edited in one place. The event type name also repeats, so it becomes the `event_types` lookup. Fatalities are a seperate table because one event can have many of them. In the normalization terms, the narrative depends on `episode_id` rather than on the event, and the type name depends on `event_type_id`; these are the main 2NF/3NF points.
 
-I kept a few things that are not fully normalized on purpose. The raw damage strings sit next to the numeric damage columns, and the original year/month/day/time columns stay next to the converted datetime. They make the cleaning easy to check but are not used in the results. State names stay in `events`; I don't rank states, so a state lookup would not serve a purpose.
+I kept the raw damage strings and the original date/time columns in `events` for checking; they are not used in the analysis. State names also stay in `events`, because the report does not rank states.
 
-`fatalities` uses `(event_id, fatality_id)` as its primary key. A single `FATALITY_ID` is not unique across the full period: 17,253 rows contain 16,789 distinct IDs, and 464 IDs appear in two different events. The pair is unique, so every row can be kept.
+The `fatalities` table uses `(event_id, fatality_id)` as its primary key. `FATALITY_ID` is not unique across the period, because the same ID can appear in different events. The pair is unique, so every row is kept.
 
 ## 3. Cleaning and checks
 
-I built the database directly from the raw CSVs. The cleaning rules are applied by `build_db.py` and described below. Damage values such as `10K`, `1.5M`, and `2B` are converted to dollars. Nine values that were just `K` or `M` are treated as missing. I keep missing damage as `NULL`, not zero, and keep the original strings as raw columns. Across the 20 years, 304,229 property damage cells (24.4 percent) and 336,901 crop damage cells (27.0 percent) are missing.
+I built the database directly from the raw CSVs. Damage values such as `10K`, `1.5M`, and `2B` are converted to dollars. Nine values that were just `K` or `M` are treated as missing. I keep missing damage as `NULL`, not zero, and keep the original strings as raw columns. About a quarter of property damage cells and just over a quarter of crop damage cells are missing.
 
 Event date strings look like `25-OCT-23 02:30:00`, with a two-digit year. I parse them with pandas and store the result as `YYYY-MM-DD HH:MM:SS` so the text sorts correctly. All event start and end times parsed, and no event ends before it starts. Eleven fatality dates are missing; those stay `NULL`. The timezone column has 19 different forms, including `CST-6`, `CDT-5`, some names without a number, and `GST10`. I store the offset in `utc_offset_hours`, with `GST10` as +10, and leave the original string in place. The times stay in local time; the offset column records the difference with UTC.
 
@@ -53,23 +51,23 @@ The state column is not only the 50 states and DC. It includes territories and b
 
 I dropped `EVENT_YEARMONTH` from the fatality files. Six of the 20 files don't have it, the files that do include a 999999 value, and it often disagrees with the event month. The event year can be got by joining to `events`. For episodes, 62 ones have more than one distinct narrative and 37,447 ones have none. I keep the first narrative if there is one, and `NULL` if there is not.
 
-After loading, `build_db.py` runs eight assertions. They check that loaded row counts match the raw rows, that episode and event-type counts match the cleaned data, that each fatality has an event, that no event ends before it starts, that damage is not negative, and that every event has a UTC offset. All pass. The final counts are 1,245,936 events, 17,253 fatalities, 229,212 episodes, and 55 event types.
+After loading, `build_db.py` runs eight assertions on row counts, links, dates, damage, and time zones; all pass.
 
-`queries.sql` has seven questions. They use joins, group-by summaries, and subqueries. One of them finds the event types with the most fatalities. `lookup.py` has a `find_events(state)` function that passes the state through a `?` placeholder instead of building SQL text. I added two indexes, one on `events(state)` and one on `events(event_type_id)`. For the state query, `EXPLAIN QUERY PLAN` changes from `SCAN events` to `SEARCH events USING COVERING INDEX idx_events_state`; the outputs are in `output/` and Appendix A3.
+`queries.sql` has the seven questions. `lookup.py` has `find_events(state)` with a `?` placeholder. I added indexes on `state` and `event_type_id`; the state query now uses the index instead of a scan (Appendix A3).
 
 ## 4. Research questions and methods
 
-For the first question, **which event types have the most injuries and reported property damage in 2006–2023?**, I use the events as the unit of analysis. I count events, sum injuries, and sum reported property damage by event type. The damage sums use only the non-missing values. Events with missing damage still count in the totals of events and injuries. Missing damage stays missing, and the sums are not adjusted for inflation.
+For the first question, **which event types have the most injuries and reported property damage in 2006–2023?**, I use the events as the unit. I count events and sum injuries and reported property damage by event type. Events with missing damage still count in the event and injury totals, but not in the damage sum; the sums are not adjusted for inflation.
 
-The second question asks **where people were when they were killed, and whether that changes by event type**. I use fatality records and join them to events and event types. `FATALITY_LOCATION` has an `Unknown` category, which I keep. Labels outside the largest groups are grouped as `Other` in the figures; the SQL and full output keep the original labels. Both questions are descriptive; I use no confidence intervals or causal models.
+The second question asks **where people were when they were killed, and whether that changes by event type**. I use fatality records and join them to events and event types. `FATALITY_LOCATION` has an `Unknown` category, which I keep; labels outside the largest groups are grouped as `Other` in the figures, while the SQL keeps the original labels.
 
 ## 5. Results
 
 ### 5.1 Injuries and reported property damage
 
-Figure 1 and Table 1 show the leading event types for the two measures. Tornadoes account for 17,739 injuries, about 29 percent of the 60,808 total. Excessive heat (7,691) and heat (6,266) add another 23 percent. Winter weather, thunderstorm wind, and hurricanes come next. Tornadoes stand out when the event count is considered: there were 25,215 tornado events, compared with 292,411 thunderstorm-wind events.
+Figure 1 and Table 1 show the leading event types for the two measures. Tornadoes account for the largest share of injuries, with excessive heat and heat next. Winter weather, thunderstorm wind, and hurricanes follow. Tornadoes stand out more when the event count is considered: thunderstorm wind is far more frequent but produces fewer injuries.
 
-The damage ranking looks different. Flash floods have the highest reported total, USD 87.5 billion, and hurricanes are second at USD 71.1 billion. Together they make up about 45 percent of the USD 355.7 billion reported in this sample. Wildfires, tornadoes, floods, hail, and coastal flooding follow. That is not the same ranking as injuries. Heat events cause many injuries but report little property damage, while flash floods and hurricanes produce the largest damage totals.
+Reported property damage gives another ranking: flash floods and hurricanes have the largest totals, followed by wildfires, tornadoes, floods, hail, and coastal flooding. The top two accounts for almost half of reported damage. Heat events cause many injuries but report little property damage, while flash floods and hurricanes have high damage totals.
 
 ![Top 10 event types by injuries (left) and reported property damage (right), 2006–2023.](figures/fig1_injuries_damage.png){width=100%}
 
@@ -88,11 +86,11 @@ The damage ranking looks different. Flash floods have the highest reported total
 
 Table 1. Ten event types with the most injuries in 2006–2023. The last column is the sum of non-missing reported property damage. Source: cleaned NOAA Storm Events database.
 
-In the sample of 2006–2023, 227,628 of 1,139,551 events (20.0 percent) have no property damage value. Since the totals add only the reported values, Table 1 and Figure 1 should be read as lower bounds. Types with many missing values are harder to compare, and a few extreme events can move the top of the damage list.
+About a fifth of events have no property damage value. The totals add only reported values, so Table 1 and Figure 1 should be read as lower bounds. Types with many missing values are harder to compare, and a few extreme events can move the top of the damage list.
 
 ### 5.2 Where fatalities occurred
 
-Table 2 lists the ten event types with the most fatalities. Excessive heat (2,357) and heat (2,129) make up 29.1 percent of the 15,433 fatality records. The six leading types (excessive heat, heat, tornado, flash flood, rip current, and winter weather) account for 9,231 deaths, or 59.8 percent. The top ten in Table 2 account for 73.9 percent. Most of the reported deaths come from a handful of event types.
+Table 2 lists the ten event types with the most fatalities. Excessive heat and heat are the top two, and the six leading types account for almost 60 percent of the fatality records. The top ten account for about three quarters. Most of the reported deaths comes from a handful of event types.
 
 ![Fatality locations, 2006–2023. The nine largest categories are shown separately; the remaining labels are combined into Other.](figures/fig2_fatality_locations.png){width=78%}
 
@@ -111,9 +109,9 @@ Table 2 lists the ten event types with the most fatalities. Excessive heat (2,35
 
 Table 2. Ten event types with the most fatalities in 2006–2023. Shares use all 15,433 fatality records in the 2006–2023 sample. Source: cleaned NOAA Storm Events database.
 
-Vehicles and towed trailers are the largest overall group (3,315, 21.5 percent), followed by unknown locations (3,213, 20.8 percent) and outside or open areas (2,692, 17.4 percent). Permanent homes account for 2,141 deaths (13.9 percent) and water for 1,889 (12.2 percent). Figure 2 shows the distribution. With so many unknowns, this part of the data has to be read with caution.
+The largest location groups are vehicles and towed trailers, unknown locations, and outside or open areas. Permanent homes and water are next. Figure 2 shows the distribution. With so many unknowns, this part of the data needs caution.
 
-Splitting by event type makes the pattern clearer. Figure 3 shows the location shares for the six types with the most deaths. Heat deaths are mostly unknown (60.1 percent for excessive heat), with permanent home and outside/open areas next. Tornado deaths cluster in mobile/trailer homes (35.4 percent) and permanent homes (34.7 percent). Flash flood deaths are often in vehicles or towed trailers (45.6 percent) or in water (22.6 percent). Nearly all rip current deaths are in water (98.1 percent), and most winter weather deaths are in vehicles (85.4 percent). The leading location changes by event type, so the overall ranking hides a lot.
+Figure 3 shows the location mix by event type. Heat deaths are mostly unknown or in permanent homes and outside or open areas. Tornado deaths cluster in mobile/trailer and permanent homes. Flash flood deaths are often in vehicles or water, and winter weather deaths are mostly in vehicles. Nearly all rip current deaths are in water.
 
 \newpage
 
@@ -121,9 +119,7 @@ Splitting by event type makes the pattern clearer. Figure 3 shows the location s
 
 ## 6. Limitations and ethics
 
-The Storm Events data come from reports submitted by weather forecast offices and other sources, so they are not a complete count of all severe weather. Reports are also more likely in places with more people, infrastructure, and local reporting activity. Comparisons across states or event types can therefore reflect reporting habits rather than the frequency of weather. The numbers are not adjusted for population, land area, or exposure. Damage is an estimate too. About one fifth of the 2006–2023 sample has no property damage value, and I leave those cells missing. The sums are not inflation adjusted and a few large events can dominate them. The injury and death fields include both direct and indirect effects, and data entry varies.
-
-The event type list changed around 2006, which is why my sample starts there. Although the coverage may also change inside 2006–2023, but the type comparisons are descriptive, not an estimate of the underlying risk. The event death totals and the fatalities file don't agree very much: in this window the events sum to 15,347 deaths, while the fatalities file has 15,433 records. I use the fatality records for the location question and don't use the event death fields in the first question. I report the difference instead of forcing the two counts to match. The fatality file includes age, sex, and location for real people. The results are aggregated, so no individual records appear. About 20.8 percent of locations are `Unknown`; age is missing for 3,874 of 17,253 records (22.5 percent) and sex for 2,900 (16.8 percent). This limits what we can say about who died. Detailed storm tracks would need the separate locations files, and they are not in the database. I can't use these results to prove that an event type caused a particular death or that a change in reporting explains a change in counts.
+The Storm Events records are reports, not a full count of severe weather. Reporting is uneven across places, and damage values are often missing and not adjusted for inflation. The event type list changes, and coverage may also change inside 2006–2023. The death totals in the event and fatality files also differ; for the location questions I use the fatality records. Age, sex, and location are missing for some records. The results are descriptive: they cannot show that an event type caused a death or that a change in reporting explains a change in counts. The fatality records are about real people, so I only report aggregate counts and do not identify anyone.
 
 \newpage
 
